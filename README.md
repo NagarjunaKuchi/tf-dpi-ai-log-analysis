@@ -6,7 +6,7 @@ LangGraph4j, self-hosted Ollama/vLLM, engineer validation as the final gate).
 
 ## Status: all phases implemented — NOT production ready (see "Not verified" below)
 
-`mvn verify`: 162 tests (147 unit/database, 15 `*IT`) pass against a real PostgreSQL 16 + pgvector 0.6.0 and Elasticsearch 8.19.23 (tests that need a server are skipped when none is configured). Plain `mvn test` runs only the `*Test` classes; the `*IT` classes (full context, end-to-end, Elasticsearch paging) run in `mvn verify`. Stack: Spring Boot 4.0.9,
+`mvn verify`: 162 tests (147 unit/database, 15 `*IT`) pass against a real PostgreSQL 16 + pgvector 0.6.0 and Elasticsearch 8.19.23 (tests that need a server are skipped when none is configured). Plain `mvn test` runs only the `*Test` classes; the `*IT` classes (full context, end-to-end, Elasticsearch paging) run in `mvn verify`. Stack: Spring Boot 4.0.10,
 Spring AI 2.0.2, Java 21, LangGraph4j 1.9.8, Elasticsearch client 8.19.24.
 
 | Component | State | Verification |

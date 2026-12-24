@@ -5,7 +5,7 @@ Verified against Maven Central on 2026-11-06 (version exists; project compiles a
 
 | Dependency | Version | Status |
 |------------|---------|--------|
-| spring-boot-starter-parent | 4.0.9 | Verified. Latest 4.0.x; Spring AI 2.0.x supports Boot 4.0.x/4.1.x |
+| spring-boot-starter-parent | 4.0.10 | Verified. Latest 4.0.x; Spring AI 2.0.x supports Boot 4.0.x/4.1.x |
 | spring-ai-bom | 2.0.2 | Verified. Starter names resolved in the build |
 | langgraph4j-core | 1.9.8 | Exists; resolved. API unverified |
 | elasticsearch-java | 8.19.24 | Exists. **Must match the existing cluster's major version, which is unknown.** 9.5.x also exists |
