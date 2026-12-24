@@ -41,7 +41,7 @@ class ApplicationContextIT {
 
     @DynamicPropertySource
     static void db(DynamicPropertyRegistry r) {
-        TestDatabase.migrated(); // fresh, migrated database; Flyway in the app then sees it as up to date
+        TestDatabase.clean(); // empty database: the app itself must create the schema on startup
         r.add("spring.datasource.url", () -> System.getenv("DPI_TEST_JDBC_URL"));
         r.add("spring.datasource.username", () -> System.getenv().getOrDefault("DPI_TEST_JDBC_USER", "postgres"));
         r.add("spring.datasource.password", () -> System.getenv().getOrDefault("DPI_TEST_JDBC_PASSWORD", ""));
@@ -63,6 +63,12 @@ class ApplicationContextIT {
                 .authorities(java.util.Arrays.stream(roles)
                         .map(r -> new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_" + r))
                         .toArray(org.springframework.security.core.GrantedAuthority[]::new));
+    }
+
+    @Test
+    void startupCreatesTheSchemaOnAnEmptyDatabase() {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ingestion_checkpoint", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM flyway_schema_history WHERE success", Long.class)).isPositive();
     }
 
     @Test

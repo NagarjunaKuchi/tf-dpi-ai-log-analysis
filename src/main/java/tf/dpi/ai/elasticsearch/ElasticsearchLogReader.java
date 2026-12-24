@@ -12,7 +12,9 @@ import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tf.dpi.ai.exception.CorruptLogRecordException;
@@ -56,7 +58,6 @@ public class ElasticsearchLogReader implements LogSource {
         SearchResponse<ObjectNode> response = search(queries.pageRequest(request));
         List<LogEvent> events = new ArrayList<>();
         List<LogPage.RejectedRecord> rejected = new ArrayList<>();
-        List<String> lastKey = List.of();
         List<Hit<ObjectNode>> hits = response.hits().hits();
         for (Hit<ObjectNode> hit : hits) {
             try {
@@ -65,9 +66,8 @@ public class ElasticsearchLogReader implements LogSource {
                 rejected.add(new LogPage.RejectedRecord(hit.id() == null ? "<missing>" : hit.id(), hit.index(),
                         e.getMessage()));
             }
-            lastKey = sortKey(hit);
         }
-        return new LogPage(events, rejected, lastKey, hits.size() < request.size());
+        return new LogPage(events, rejected, lastSortKey(hits, request.resumeKey()), hits.size() < request.size());
     }
 
     @Override
@@ -84,11 +84,32 @@ public class ElasticsearchLogReader implements LogSource {
         return events;
     }
 
-    private static List<String> sortKey(Hit<ObjectNode> hit) {
-        if (hit.sort() == null || hit.sort().size() < 2) {
-            throw new IllegalStateException("Elasticsearch hit is missing the expected 2-part sort key");
+    /** Ids read earlier at the same timestamp are carried over, so any number of pages may share one millisecond. */
+    private static List<String> lastSortKey(List<Hit<ObjectNode>> hits, List<String> previous) {
+        if (hits.isEmpty()) {
+            return List.of();
         }
-        return List.of(hit.sort().get(0)._toJsonString(), hit.sort().get(1).stringValue());
+        String last = timestampOf(hits.get(hits.size() - 1));
+        Set<String> ids = new LinkedHashSet<>();
+        if (!previous.isEmpty() && previous.get(0).equals(last)) {
+            ids.addAll(previous.subList(1, previous.size()));
+        }
+        for (Hit<ObjectNode> hit : hits) {
+            if (hit.id() != null && timestampOf(hit).equals(last)) {
+                ids.add(hit.id());
+            }
+        }
+        List<String> key = new ArrayList<>(ids.size() + 1);
+        key.add(last);
+        key.addAll(ids);
+        return key;
+    }
+
+    private static String timestampOf(Hit<ObjectNode> hit) {
+        if (hit.sort() == null || hit.sort().isEmpty()) {
+            throw new IllegalStateException("Elasticsearch hit is missing the timestamp sort value");
+        }
+        return hit.sort().get(0)._toJsonString();
     }
 
     private SearchResponse<ObjectNode> search(SearchRequest request) {

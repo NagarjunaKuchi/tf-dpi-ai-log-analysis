@@ -1,7 +1,6 @@
 package tf.dpi.ai.elasticsearch;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import java.time.Instant;
@@ -14,20 +13,20 @@ class ElasticsearchQueryBuilderTest {
 
     private final ElasticsearchQueryBuilder builder = new ElasticsearchQueryBuilder(ElasticsearchTestSupport.props());
 
-    private ReadRequest request(Instant after, List<String> searchAfter, LogLevel min, Set<String> services,
+    private ReadRequest request(Instant after, List<String> resumeKey, LogLevel min, Set<String> services,
             Set<String> hosts, String trace, String code) {
-        return new ReadRequest(after, searchAfter, null, min, services, hosts, trace, code, 100);
+        return new ReadRequest(after, resumeKey, null, min, services, hosts, trace, code, 100);
     }
 
     @Test
-    void pageRequestUsesConfiguredIndexPatternSizeAndStableSort() {
+    void pageRequestUsesConfiguredIndexPatternSizeAndTimestampSort() {
         SearchRequest r = builder.pageRequest(request(Instant.parse("2026-11-06T00:00:00Z"), List.of(), LogLevel.WARN,
                 Set.of(), Set.of(), null, null));
         assertThat(r.index()).containsExactly("logstash-*");
         assertThat(r.size()).isEqualTo(100);
-        assertThat(r.sort()).hasSize(2);
-        assertThat(r.searchAfter()).isEmpty();
-        assertThat(r.toString()).contains("@timestamp").contains("_id");
+        assertThat(r.sort()).hasSize(1);
+        assertThat(r.sort().get(0).field().field()).isEqualTo("@timestamp"); // sorting on _id fails on a default ES 8 cluster
+        assertThat(r.query().bool().mustNot()).isEmpty();
     }
 
     @Test
@@ -49,18 +48,12 @@ class ElasticsearchQueryBuilderTest {
     }
 
     @Test
-    void searchAfterIsPassedAsLongThenString() {
-        SearchRequest r = builder.pageRequest(request(null, List.of("1793983204000", "doc-77"), null, Set.of(),
-                Set.of(), null, null));
-        assertThat(r.searchAfter()).hasSize(2);
-        assertThat(r.searchAfter().get(0).longValue()).isEqualTo(1793983204000L);
-        assertThat(r.searchAfter().get(1).stringValue()).isEqualTo("doc-77");
-    }
-
-    @Test
-    void malformedSearchAfterIsRejected() {
-        assertThatThrownBy(() -> builder.pageRequest(request(null, List.of("only-one"), null, Set.of(), Set.of(),
-                null, null))).isInstanceOf(IllegalArgumentException.class);
+    void resumesAtTheLastTimestampExcludingIdsAlreadyRead() {
+        SearchRequest r = builder.pageRequest(request(Instant.parse("2026-11-01T00:00:00Z"),
+                List.of("1793983204000", "doc-77", "doc-78"), null, Set.of(), Set.of(), null, null));
+        assertThat(r.query().bool().mustNot().get(0).ids().values()).containsExactly("doc-77", "doc-78");
+        assertThat(r.query().bool().filter().get(0).range().date().gte())
+                .isEqualTo(Instant.ofEpochMilli(1793983204000L).toString());
     }
 
     @Test

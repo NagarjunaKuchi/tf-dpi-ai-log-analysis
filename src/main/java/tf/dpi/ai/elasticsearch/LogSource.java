@@ -7,7 +7,7 @@ import tf.dpi.ai.model.LogEvent;
 /** Read-only port onto the log store. There is deliberately no write, update or delete operation. */
 public interface LogSource {
 
-    /** Reads one page ordered by timestamp then tiebreaker, starting after {@code request.searchAfter()}. */
+    /** Reads one page ordered by timestamp, continuing after {@code request.resumeKey()}. */
     LogPage readPage(ReadRequest request);
 
     /**

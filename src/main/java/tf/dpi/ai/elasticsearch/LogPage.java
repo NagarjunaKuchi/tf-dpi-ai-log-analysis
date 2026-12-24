@@ -8,8 +8,8 @@ import tf.dpi.ai.model.LogEvent;
  *
  * @param events       valid events in source sort order
  * @param rejected     documents that could not be mapped (to be dead-lettered, never silently dropped)
- * @param lastSortKey  sort values [timestampMillis, tiebreaker] of the LAST document returned (valid or rejected);
- *                     empty when the page was empty
+ * @param lastSortKey  [timestampMillis, id, id, ...]: timestamp of the LAST document returned (valid or rejected) and the ids
+ *                     of every document read so far with exactly that timestamp; empty when the page was empty
  * @param exhausted    true when fewer documents than requested came back
  */
 public record LogPage(List<LogEvent> events, List<RejectedRecord> rejected, List<String> lastSortKey, boolean exhausted) {

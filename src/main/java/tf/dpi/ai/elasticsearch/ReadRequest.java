@@ -9,13 +9,14 @@ import tf.dpi.ai.model.LogLevel;
  * One page read.
  *
  * @param afterTimestamp inclusive lower bound on the timestamp; null for "from the beginning"
- * @param searchAfter    sort values of the last record already persisted (exclusive), or empty
+ * @param resumeKey      {@link LogPage#lastSortKey()} of the last page already persisted, or empty; takes precedence over
+ *                       {@code afterTimestamp}
  * @param until          exclusive upper bound; null for "now"
  * @param services       optional service filter (empty = all)
  */
 public record ReadRequest(
         Instant afterTimestamp,
-        List<String> searchAfter,
+        List<String> resumeKey,
         Instant until,
         LogLevel minLevel,
         Set<String> services,
@@ -25,7 +26,7 @@ public record ReadRequest(
         int size) {
 
     public ReadRequest {
-        searchAfter = searchAfter == null ? List.of() : List.copyOf(searchAfter);
+        resumeKey = resumeKey == null ? List.of() : List.copyOf(resumeKey);
         services = services == null ? Set.of() : Set.copyOf(services);
         hosts = hosts == null ? Set.of() : Set.copyOf(hosts);
         if (size < 1) {

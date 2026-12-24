@@ -3,7 +3,11 @@ package tf.dpi.ai.ingestion;
 import java.time.Instant;
 import java.util.List;
 
-/** Position of the last record that is durably persisted (or durably dead-lettered). */
+/**
+ * Position of the last record that is durably persisted (or durably dead-lettered).
+ *
+ * @param sortKey [timestampMillis, id, id, ...], see {@link tf.dpi.ai.elasticsearch.LogPage#lastSortKey()}
+ */
 public record Checkpoint(Instant lastTimestamp, List<String> sortKey) {
 
     public Checkpoint {

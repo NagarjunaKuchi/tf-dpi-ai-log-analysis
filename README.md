@@ -6,7 +6,7 @@ LangGraph4j, self-hosted Ollama/vLLM, engineer validation as the final gate).
 
 ## Status: all phases implemented — NOT production ready (see "Not verified" below)
 
-`mvn verify`: 158 tests pass against a real PostgreSQL 16 + pgvector 0.6.0 (the database-dependent ones are skipped when none is configured). Plain `mvn test` runs only the `*Test` classes; the `*IT` classes (full context, end-to-end) run in `mvn verify`. Stack: Spring Boot 4.0.9,
+`mvn verify`: 162 tests (147 unit/database, 15 `*IT`) pass against a real PostgreSQL 16 + pgvector 0.6.0 and Elasticsearch 8.19.23 (tests that need a server are skipped when none is configured). Plain `mvn test` runs only the `*Test` classes; the `*IT` classes (full context, end-to-end, Elasticsearch paging) run in `mvn verify`. Stack: Spring Boot 4.0.9,
 Spring AI 2.0.2, Java 21, LangGraph4j 1.9.8, Elasticsearch client 8.19.24.
 
 | Component | State | Verification |
@@ -14,7 +14,7 @@ Spring AI 2.0.2, Java 21, LangGraph4j 1.9.8, Elasticsearch client 8.19.24.
 | Build / dependencies | Done | Resolves and compiles (`docs/VERSIONS.md`) |
 | Masking (12 categories, JSON-aware, fail-closed) + event sanitizer | Done | 24 unit tests |
 | Log grouping and chunking | Done | 11 unit tests |
-| Elasticsearch module (client+TLS+auth, query builder, mapper, read-only reader with bounded retry, health) | Done | 22 unit tests with a mocked client. **Not run against a real cluster** |
+| Elasticsearch module (client+TLS+auth, query builder, mapper, read-only reader with bounded retry, health) | Done | Unit tests with a mocked client; paging and context lookup tested against a single-node Elasticsearch 8.19.23 with default settings (security off). **Not run against your cluster** |
 | Embedding service (Spring AI `EmbeddingModel`, batching, timeout, dimension check, duplicate guard) | Done | 8 unit tests with a mocked model. **Not run against Ollama/vLLM** |
 | Incremental ingestion (checkpoint, dead letter, retry, atomic commit, graceful stop) | Done | 14 unit tests with fakes |
 | JDBC store, Flyway schema, retention job, advisory-lock scheduler | Done | 6 integration tests pass on PostgreSQL 16 + pgvector 0.6.0 (Flyway, HNSW, atomic commit, retention) |
@@ -26,13 +26,13 @@ Spring AI 2.0.2, Java 21, LangGraph4j 1.9.8, Elasticsearch client 8.19.24.
 | Evidence verification (Module 10), report generation (Module 11) | Implemented, tested via graph tests | Deterministic verifier; report is data only, REST exposure in Phase 5. Review decision endpoint is in the REST row |
 | REST API, security, rate limiting, OpenAPI | Implemented; unit-tested and smoke-tested with real Keycloak tokens | Async analyses, report fetch, human review gate, knowledge ingest/validate, Keycloak/OIDC JWT + RBAC (RS256, issuer, audience), per-instance rate limit, correlation ids, problem+json. Real-token smoke test (`deploy/keycloak/smoke-test.sh`) passed locally against Keycloak 26.8.2 with a single app instance; production IdP setup untested |
 | LLM/retrieval/analysis/evidence metrics, JSON logging | Implemented | Metric names confirmed from a live scrape of the jar; distributed tracing NOT implemented |
-| CI pipeline (GitHub Actions), local Terraform IaC | Written; workflow actionlint-clean, test commands run locally; Terraform fmt+validate OK | Never ran on GitHub; image build/push, Trivy scan and `terraform apply` never executed. See `docs/CI-CD.md` |
+| CI pipeline (GitHub Actions), local Terraform IaC | Written; workflow actionlint-clean, test commands run locally; Terraform fmt+validate OK | Runs on GitHub for every push and pull request, including the image build, Trivy scan and Docker Hub push (from `main`). `terraform apply` never executed. See `docs/CI-CD.md` |
 | Dockerfile, Compose, Kubernetes (Helm), Grafana | Written; chart linted, rendered (4 configs) and kubeconform-validated; jar boot-tested | Dockerfile and Compose never built/run (no Docker daemon); chart never installed in a cluster; dashboard JSON never imported into Grafana |
 | End-to-end scenarios | Implemented (6, scripted LLM) | Real graph/tools/pgvector; LLM and Elasticsearch are stubs |
 
 ## Not verified (must be done before any production claim)
 
-1. Real Elasticsearch 8.19.24: the default field mapping now follows two real documents, but no query has run against a cluster, and the `_id` sort tiebreaker is known to fail on a default 8.x cluster (docs/ASSUMPTIONS.md #13).
+1. Your Elasticsearch cluster and logs: queries were tested on a throwaway 8.19.23 node with default settings, and the default field mapping follows only two real documents.
 2. A real Ollama / vLLM chat model (structured-output reliability) and the real BGE-M3 embedding model (retrieval quality, 1024 dimensions).
 3. A production identity provider setup (Keycloak token validation is tested locally against Keycloak 26.8.2, see docs/OPERATIONS.md); the Docker image, Compose stack, Helm install, NetworkPolicy enforcement and Grafana import.
 4. Production PostgreSQL / pgvector versions, load and capacity behaviour (no performance test exists), a dependency CVE scan.
@@ -45,11 +45,11 @@ See `docs/CI-CD.md`, `docs/OPERATIONS.md`, `docs/SECURITY-ASSESSMENT.md`, `docs/
 ## Running the tests
 
 - `mvn test` runs the unit tests; `mvn verify` also runs the `*IT` classes. Database tests are skipped without Docker or a database.
+- Set `DPI_TEST_ES_URL` (e.g. `http://localhost:9200`, no authentication) to run the Elasticsearch paging tests; they create and delete their own index, so use a disposable node.
 - Set `DPI_TEST_JDBC_URL` (plus `DPI_TEST_JDBC_USER`, `DPI_TEST_JDBC_PASSWORD`) to run all integration tests, including the full
   Spring context test, against a disposable PostgreSQL with the pgvector extension. **The `public` schema is dropped and
   re-migrated on every run.** Without that variable the tests use a Testcontainers pgvector container when Docker is available.
-- Last verified run: 110 tests, 0 failures, 0 skipped, on PostgreSQL 16.15 with pgvector 0.6.0 (Ubuntu packages). Not yet run on
-  the production PostgreSQL / pgvector versions, against real Elasticsearch 8.19.24, or against a real Ollama / vLLM model.
+- Not yet run on the production PostgreSQL / pgvector versions, against your Elasticsearch cluster, or against a real Ollama / vLLM model.
 
 ## Observability
 

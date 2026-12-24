@@ -31,6 +31,17 @@ public final class TestDatabase {
         }
     }
 
+    /** Empties the DPI_TEST_JDBC_URL database, so that the application under test has to create the schema itself. */
+    public static synchronized void clean() {
+        Flyway.configure().dataSource(external()).cleanDisabled(false).load().clean();
+    }
+
+    private static DriverManagerDataSource external() {
+        return new DriverManagerDataSource(System.getenv("DPI_TEST_JDBC_URL"),
+                System.getenv().getOrDefault("DPI_TEST_JDBC_USER", "postgres"),
+                System.getenv().getOrDefault("DPI_TEST_JDBC_PASSWORD", ""));
+    }
+
     public static synchronized DataSource migrated() {
         if (shared != null) {
             return shared;
@@ -38,9 +49,8 @@ public final class TestDatabase {
         DriverManagerDataSource ds;
         String url = System.getenv("DPI_TEST_JDBC_URL");
         if (url != null) {
-            ds = new DriverManagerDataSource(url, System.getenv().getOrDefault("DPI_TEST_JDBC_USER", "postgres"),
-                    System.getenv().getOrDefault("DPI_TEST_JDBC_PASSWORD", ""));
-            Flyway.configure().dataSource(ds).cleanDisabled(false).load().clean();
+            clean();
+            ds = external();
         } else {
             container = new PostgreSQLContainer(
                     DockerImageName.parse("pgvector/pgvector:pg16").asCompatibleSubstituteFor("postgres"));
