@@ -42,7 +42,7 @@ class ElasticsearchLogReaderTest {
     private Hit<ObjectNode> hit(String id, String source, long millis) throws Exception {
         ObjectNode node = (ObjectNode) json.readTree(source);
         return Hit.<ObjectNode>of(h -> h.index("logstash-1").id(id).source(node)
-                .sort(List.of(FieldValue.of(millis), FieldValue.of(id))));
+                .sort(List.of(FieldValue.of(millis))));
     }
 
     private SearchResponse<ObjectNode> response(List<Hit<ObjectNode>> hits) {
@@ -63,6 +63,20 @@ class ElasticsearchLogReaderTest {
         assertThat(page.rejected().get(0).documentId()).isEqualTo("b");
         assertThat(page.lastSortKey()).containsExactly("2000", "b");
         assertThat(page.exhausted()).isFalse();
+    }
+
+    @Test
+    void sortKeyAccumulatesIdsWhilePagesShareOneTimestamp() throws Exception {
+        String source = "{\"@timestamp\":\"2026-11-06T10:00:00Z\",\"message\":\"m\"}";
+        var hits = List.of(hit("b", source, 1000L), hit("c", source, 1000L));
+        when(client.search(any(SearchRequest.class), eq(ObjectNode.class))).thenReturn(response(hits));
+
+        assertThat(reader.readPage(resuming("1000", "a")).lastSortKey()).containsExactly("1000", "a", "b", "c");
+        assertThat(reader.readPage(resuming("999", "a")).lastSortKey()).containsExactly("1000", "b", "c");
+    }
+
+    private ReadRequest resuming(String... key) {
+        return new ReadRequest(null, List.of(key), null, null, Set.of(), Set.of(), null, null, 2);
     }
 
     @Test

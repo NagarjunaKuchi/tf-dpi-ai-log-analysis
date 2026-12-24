@@ -12,7 +12,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.0.9</version> <!-- verified on Maven Central; Spring AI 2.0.x supports Boot 4.0.x and 4.1.x -->
+    <version>4.0.10</version> <!-- verified on Maven Central; Spring AI 2.0.x supports Boot 4.0.x and 4.1.x -->
     <relativePath/>
   </parent>
 
@@ -24,6 +24,7 @@
 
   <properties>
     <java.version>21</java.version>
+    <tomcat.version>11.0.30</tomcat.version>   <!-- Boot 4.0.10 manages 11.0.27 (CVE-2026-118028, fixed in 11.0.29); drop once Boot catches up -->
     <argLine>-Duser.timezone=UTC</argLine>   <!-- deterministic tests; PostgreSQL rejects some legacy zone ids such as Asia/Calcutta -->
     <spring-ai.version>2.0.2</spring-ai.version>                 <!-- verified to exist -->
     <langgraph4j.version>1.9.8</langgraph4j.version>             <!-- verified to exist; API not yet compiled against -->
@@ -57,7 +58,8 @@
     <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-tracing-bridge-otel</artifactId></dependency>
 
     <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
-    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>
+    <!-- the starter brings the auto-configuration; with flyway-core alone Boot 4 never runs the migrations -->
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-flyway</artifactId></dependency>
     <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId></dependency>
 
     <!-- Spring AI: Ollama chat+embedding, OpenAI-compatible client (for vLLM), pgvector VectorStore -->
@@ -91,6 +93,10 @@
       <plugin>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+      <plugin>   <!-- runs the *IT classes in "mvn verify"; goals come from spring-boot-starter-parent -->
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

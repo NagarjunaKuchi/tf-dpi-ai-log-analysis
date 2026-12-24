@@ -23,7 +23,6 @@ public record ElasticsearchProperties(
         @DefaultValue("3") int maxRetries,
         @DefaultValue("500ms") Duration initialBackoff,
         @DefaultValue("30s") Duration maxBackoff,
-        @DefaultValue("_id") String tiebreakerField,
         @DefaultValue("30s") Duration contextBefore,
         @DefaultValue("30s") Duration contextAfter,
         @DefaultValue("50") int maxContextEvents,

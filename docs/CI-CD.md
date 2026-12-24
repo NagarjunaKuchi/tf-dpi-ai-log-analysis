@@ -1,13 +1,12 @@
 # CI/CD and local infrastructure
 
-Status: the workflow was linted with `actionlint` and its test commands were run locally against PostgreSQL 16 + pgvector; **it has not run on
-GitHub Actions**, and the Docker build/push steps have never executed (no Docker daemon in the authoring environment). The Terraform stack passes
+Status: the workflow runs on GitHub Actions for every push to `main` and every pull request; pushes to `main` publish the image to Docker Hub. The Terraform stack passes
 `terraform fmt` and `terraform validate` (Terraform 1.9.8, docker provider 3.9.0) but was **never planned or applied**.
 
 ## Pipeline (`.github/workflows/ci.yml`)
 | Job | Runs on | What it does |
 |---|---|---|
-| `test` | every push / PR | `mvn verify` against a `pgvector/pgvector:pg16` service container (all 158 tests incl. full-context and end-to-end); fails if any test was skipped, so a missing database cannot pass silently |
+| `test` | every push / PR | `mvn verify` against `pgvector/pgvector:pg16` and `elasticsearch:8.19.23` service containers (unit tests plus the `*IT` classes: full context on an empty database, end-to-end, paging); fails if any test was skipped or any `*IT` class did not run |
 | `chart` | every push / PR | `helm lint`, renders two configurations, validates against Kubernetes 1.30 schemas with kubeconform (checksum-pinned download) |
 | `image` | after `test` + `chart` | builds the image, scans it with Trivy (fails on fixable CRITICAL), and **pushes to Docker Hub only on `main` and `v*` tags** (never on pull requests) |
 

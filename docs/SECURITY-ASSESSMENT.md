@@ -25,6 +25,6 @@ Do not treat this as certification.
 5. No per-tenant isolation: any ANALYST/REVIEWER can read any analysis; reviewers may approve their own submissions.
 6. LangGraph4j state uses Java serialization in memory only today; if a persistent saver is added later, deserialization of attacker-writable rows must be prevented.
 7. Egress NetworkPolicy defaults allow the listed ports to any destination; tighten to real destinations.
-8. Dependencies were not scanned for vulnerabilities; Spring Boot 4.0.9 / Spring AI 2.0.2 are recent and unvetted by us. Run SCA (e.g. OWASP Dependency-Check, Trivy) in CI, and scan the final image.
+8. Dependencies were not scanned for vulnerabilities; Spring Boot 4.0.10 / Spring AI 2.0.2 are recent and unvetted by us. Run SCA (e.g. OWASP Dependency-Check, Trivy) in CI, and scan the final image.
 9. Audit log is in the same database as the data; it is not tamper-evident.
 10. TLS to PostgreSQL, Elasticsearch and the LLM endpoint is a configuration matter (URLs/CA); nothing here enforces it.

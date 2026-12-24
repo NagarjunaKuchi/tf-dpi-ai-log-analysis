@@ -171,11 +171,11 @@ class LogIngestionServiceTest {
     }
 
     @Test
-    void resumesFromStoredCheckpointUsingSearchAfter() {
+    void resumesFromStoredCheckpoint() {
         store.checkpoint = new Checkpoint(T0.minusSeconds(60), List.of("123", "zz"));
         service.runOnce();
         ReadRequest first = source.requests.get(0);
-        assertThat(first.searchAfter()).containsExactly("123", "zz");
+        assertThat(first.resumeKey()).containsExactly("123", "zz");
         assertThat(first.afterTimestamp()).isEqualTo(T0.minusSeconds(60));
         assertThat(first.minLevel()).isEqualTo(LogLevel.WARN);
     }
@@ -184,7 +184,7 @@ class LogIngestionServiceTest {
     void firstRunStartsAtLookbackWindow() {
         service.runOnce();
         assertThat(source.requests.get(0).afterTimestamp()).isEqualTo(T0.minus(Duration.ofHours(24)));
-        assertThat(source.requests.get(0).searchAfter()).isEmpty();
+        assertThat(source.requests.get(0).resumeKey()).isEmpty();
     }
 
     @Test

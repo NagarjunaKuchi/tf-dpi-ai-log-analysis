@@ -29,17 +29,22 @@ public class ElasticsearchQueryBuilder {
         ElasticsearchProperties.Fields f = props.fields();
         BoolQuery.Builder bool = new BoolQuery.Builder();
 
-        if (r.afterTimestamp() != null || r.until() != null) {
+        List<String> resume = r.resumeKey();
+        Instant from = resume.isEmpty() ? r.afterTimestamp() : Instant.ofEpochMilli(Long.parseLong(resume.get(0)));
+        if (from != null || r.until() != null) {
             bool.filter(q -> q.range(rq -> rq.date(d -> {
                 d.field(f.timestamp());
-                if (r.afterTimestamp() != null) {
-                    d.gte(r.afterTimestamp().toString());
+                if (from != null) {
+                    d.gte(from.toString());
                 }
                 if (r.until() != null) {
                     d.lt(r.until().toString());
                 }
                 return d;
             })));
+        }
+        if (resume.size() > 1) {
+            bool.mustNot(q -> q.ids(i -> i.values(resume.subList(1, resume.size()))));
         }
         if (r.minLevel() != null) {
             List<FieldValue> levels = levelSpellings(r.minLevel());
@@ -73,21 +78,17 @@ public class ElasticsearchQueryBuilder {
         return field + props.keywordSuffix();
     }
 
-    /** Full paged search request: ordered by timestamp then tiebreaker, resumed with search_after. */
+    /**
+     * Page request ordered by timestamp only. Elasticsearch 8 refuses to sort on {@code _id} by default and the documents have
+     * no other unique sortable field, so a page resumes at the last timestamp and excludes the ids already read there.
+     */
     public SearchRequest pageRequest(ReadRequest r) {
         Query query = filterQuery(r);
-        List<FieldValue> after = searchAfterValues(r.searchAfter());
-        return SearchRequest.of(s -> {
-            s.index(props.indexPattern())
-                    .size(r.size())
-                    .trackTotalHits(t -> t.enabled(false))
-                    .query(query)
-                    .sort(sortOptions());
-            if (!after.isEmpty()) {
-                s.searchAfter(after);
-            }
-            return s;
-        });
+        return SearchRequest.of(s -> s.index(props.indexPattern())
+                .size(r.size())
+                .trackTotalHits(t -> t.enabled(false))
+                .query(query)
+                .sort(byTimestamp()));
     }
 
     /** Context lookup: same trace, otherwise same service+host, within the window around the anchor. */
@@ -110,24 +111,11 @@ public class ElasticsearchQueryBuilder {
                 .size(props.maxContextEvents())
                 .trackTotalHits(t -> t.enabled(false))
                 .query(query)
-                .sort(sortOptions()));
+                .sort(byTimestamp()));
     }
 
-    private List<SortOptions> sortOptions() {
-        return List.of(
-                SortOptions.of(s -> s.field(f -> f.field(props.fields().timestamp()).order(SortOrder.Asc))),
-                SortOptions.of(s -> s.field(f -> f.field(props.tiebreakerField()).order(SortOrder.Asc))));
-    }
-
-    /** sort key is [timestampMillis, tiebreaker]. */
-    static List<FieldValue> searchAfterValues(List<String> key) {
-        if (key.isEmpty()) {
-            return List.of();
-        }
-        if (key.size() != 2) {
-            throw new IllegalArgumentException("search_after key must have exactly 2 values");
-        }
-        return List.of(FieldValue.of(Long.parseLong(key.get(0))), FieldValue.of(key.get(1)));
+    private SortOptions byTimestamp() {
+        return SortOptions.of(s -> s.field(f -> f.field(props.fields().timestamp()).order(SortOrder.Asc)));
     }
 
     private static List<FieldValue> values(Set<String> raw) {
