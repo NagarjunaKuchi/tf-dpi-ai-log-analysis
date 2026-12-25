@@ -1,4 +1,5 @@
-# Starts the local test stack. Run it through start-local.cmd. Must run on Windows PowerShell 5.1: keep this file ASCII-only.
+# Starts the local test stack. Run it through start-local.cmd, or debug-local.cmd to open the Java debug port. Must run on Windows PowerShell 5.1: keep this file ASCII-only.
+param([switch]$DebugApp)
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 function Write-Step([string]$Text) {
@@ -92,6 +93,7 @@ function New-Settings($Previous) {
         'APP_PORT=8080',
         'MANAGEMENT_PORT=8081',
         'KEYCLOAK_PORT=8180',
+        'DEBUG_PORT=5005',
         '',
         '# Generated. Password of the Keycloak user "tester" (all roles) and of the Keycloak administrator "admin".',
         "LOCAL_TEST_PASSWORD=$([guid]::NewGuid().ToString('N'))"
@@ -164,5 +166,6 @@ Write-Host ''
 Write-Host 'Ready.' -ForegroundColor Green
 Write-Host "  API:       http://localhost:$(Get-Setting $settings 'APP_PORT' '8080')"
 Write-Host "  Keycloak:  http://localhost:$(Get-Setting $settings 'KEYCLOAK_PORT' '8180')  (user tester; password in deploy\local\.env)"
+if ($DebugApp) { Write-Host "  Debugger:  127.0.0.1:$(Get-Setting $settings 'DEBUG_PORT' '5005')  (Eclipse steps: deploy\local\README.md)" }
 Write-Host 'Logs are read about 30 seconds after the start, then every minute.'
 Write-Host 'Next: double-click ask-local.cmd to ask a question, and stop-local.cmd when you are done.'

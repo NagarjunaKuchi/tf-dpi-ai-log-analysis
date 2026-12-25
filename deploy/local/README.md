@@ -16,6 +16,7 @@ For testing only.
 | Double-click (repository root) | What it does |
 |---|---|
 | `start-local.cmd` | Starts Docker Desktop if needed, checks the database, downloads the AI models, builds and starts the app. The first run asks for the database details and offers to create the database; later runs ask nothing. |
+| `debug-local.cmd` | Same as `start-local.cmd`, but a debugger can attach (see below). |
 | `ask-local.cmd` | Asks a question about the logs and prints the report. The full JSON is saved in `deploy/local/reports`. |
 | `stop-local.cmd` | Stops everything. Models and your database are kept. |
 
@@ -29,9 +30,21 @@ The app creates its tables in the database you name, so give it an empty one. Af
 | Ollama | internal | `llama3.1:8b` for answers, `bge-m3` for search |
 | Elasticsearch | internal | Made-up MOSIP-style errors from `sample-logs.txt`, reloaded with fresh timestamps when older than 2 hours |
 
+## Debug with Eclipse
+1. Once: *File > Import > Maven > Existing Maven Projects*, choose the repository root. Eclipse needs a Java 21 JDK for the project.
+2. Double-click `debug-local.cmd` and wait for *Ready*.
+3. In Eclipse, *Run > Debug Configurations > Remote Java Application > eclipse-debug > Debug*. If it is not listed, create a new
+   *Remote Java Application* with project `dpi-agentic-rag-log-analysis`, host `127.0.0.1` and port `5005`.
+4. Set a breakpoint, for example in `AnalysisController.submit`, and ask a question with `ask-local.cmd`.
+
+Keep the source in Eclipse the same as the code that was started: after bigger changes run `debug-local.cmd` again and attach again.
+Changes inside a method are usually applied to the running app when you save. An analysis that takes more
+than 20 minutes, pauses included, ends as timed out (`DPI_AGENT_TIMEOUT`).
+Other IDEs attach the same way. `start-local.cmd` closes the debug port again.
+
 ## Settings
 `deploy/local/.env` is written on the first run and is not committed. In it you can point the app at your own Elasticsearch (read-only),
-change the model or the ports, and turn on an NVIDIA graphics card (`DPI_GPU=true`). Run `start-local.cmd` again afterwards.
+change the model or the ports (for the debug port, change it in Eclipse too), and turn on an NVIDIA graphics card (`DPI_GPU=true`). Run `start-local.cmd` again afterwards.
 Delete the file to be asked for the database again. With your own Elasticsearch, only WARN and higher logs from the last 24 hours are read at first.
 
 Without a graphics card one question took 3 to 6 minutes on a 4-core test machine; the limit here is 20 minutes (`DPI_AGENT_TIMEOUT`).
