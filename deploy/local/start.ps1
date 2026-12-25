@@ -6,6 +6,16 @@ function Write-Step([string]$Text) {
     Write-Host "== $Text" -ForegroundColor Cyan
 }
 
+# llama3.1:8b plus the rest of the stack used just under 10 GB when measured. On Windows, Docker often gets only half of the memory.
+function Show-MemoryWarning {
+    $memoryGb = [math]::Round([double](& docker info --format '{{.MemTotal}}') / 1GB, 1)
+    if ($memoryGb -ge 11) { return }
+    Write-Host "Docker has only $memoryGb GB of memory; the AI model and the rest need about 11 GB, so questions may fail." -ForegroundColor Yellow
+    Write-Host 'If this machine has 16 GB or more: create the file .wslconfig in your user folder with these two lines,' -ForegroundColor Yellow
+    Write-Host 'then quit Docker Desktop, run "wsl --shutdown" and start again:' -ForegroundColor Yellow
+    Write-Host "  [wsl2]`n  memory=12GB"
+}
+
 function Read-Value([string]$Prompt, [string]$Default) {
     $answer = Read-Host "$Prompt [$Default]"
     if ($answer) { return $answer.Trim() }
@@ -58,11 +68,6 @@ function New-Settings($Previous) {
         return
     }
 
-    # llama3.1:8b plus the rest of the stack needs roughly 10 GB.
-    $memoryGb = [math]::Round([double](& docker info --format '{{.MemTotal}}') / 1GB, 1)
-    $model = if ($memoryGb -ge 12) { 'llama3.1:8b' } else { 'llama3.2:3b' }
-    Write-Host "Docker has $memoryGb GB of memory, so the AI model will be $model. You can change it in deploy\local\.env."
-
     $lines = @(
         '# Settings of the local test stack, written by start-local.cmd. Contains passwords: never commit or share it.',
         '# Edit it and run start-local.cmd again, or delete it to be asked again.',
@@ -71,7 +76,7 @@ function New-Settings($Previous) {
         $connection,
         '',
         '# AI model (Ollama tag). DPI_GPU=true uses an NVIDIA graphics card.',
-        "DPI_CHAT_MODEL=$model",
+        'DPI_CHAT_MODEL=llama3.1:8b',
         'DPI_GPU=false',
         '',
         '# Logs: a bundled Elasticsearch with made-up sample logs. To read your own Elasticsearch instead, empty COMPOSE_PROFILES',
@@ -133,6 +138,7 @@ function Wait-ForApp($Settings) {
 
 Write-Step 'Checking Docker'
 Confirm-Docker
+Show-MemoryWarning
 
 Write-Step 'Checking your PostgreSQL database'
 if (-not (Test-Path $SettingsFile)) { New-Settings @{} }
