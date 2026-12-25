@@ -45,6 +45,7 @@ function Get-ComposeArguments {
     if ((Test-Path $SettingsFile) -and (Read-Settings)['DPI_GPU'] -eq 'true') {
         $composeArgs += @('-f', (Join-Path $PSScriptRoot 'docker-compose.gpu.yml'))
     }
+    if ($DebugApp) { $composeArgs += @('-f', (Join-Path $PSScriptRoot 'docker-compose.debug.yml')) }
     return $composeArgs
 }
 
@@ -55,8 +56,8 @@ function Invoke-Compose([string[]]$Arguments) {
 }
 
 # HTTP call that returns the body as UTF-8 text (Windows PowerShell guesses another charset when none is declared).
-function Invoke-Http([string]$Method, [string]$Uri, $Body, [string]$ContentType, $Headers = @{}) {
-    $request = @{ Method = $Method; Uri = $Uri; Headers = $Headers; UseBasicParsing = $true; TimeoutSec = 30 }
+function Invoke-Http([string]$Method, [string]$Uri, $Body, [string]$ContentType, $Headers = @{}, [int]$TimeoutSec = 30) {
+    $request = @{ Method = $Method; Uri = $Uri; Headers = $Headers; UseBasicParsing = $true; TimeoutSec = $TimeoutSec }
     if ($null -ne $Body) { $request.Body = [Text.Encoding]::UTF8.GetBytes($Body); $request.ContentType = $ContentType }
     $response = Invoke-WebRequest @request
     return [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())

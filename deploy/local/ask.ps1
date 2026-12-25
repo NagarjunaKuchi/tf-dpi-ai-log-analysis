@@ -17,18 +17,27 @@ try {
     $form = "grant_type=password&client_id=dpi-log-analysis&username=tester&password=$([uri]::EscapeDataString($settings['LOCAL_TEST_PASSWORD']))"
     $token = (Invoke-Http 'POST' $tokenUrl $form 'application/x-www-form-urlencoded' | ConvertFrom-Json).access_token
     $headers = @{ Authorization = "Bearer $token" }
-    $id = (Invoke-Http 'POST' $api (@{ question = $Question } | ConvertTo-Json) 'application/json' $headers | ConvertFrom-Json).analysisId
+    # long timeout: a debugger may be paused in the request
+    $id = (Invoke-Http 'POST' $api (@{ question = $Question } | ConvertTo-Json) 'application/json' $headers 1800 | ConvertFrom-Json).analysisId
 } catch {
     Stop-WithMessage "The question could not be sent: $($_.Exception.Message)`nIs the stack running? Run start-local.cmd."
 }
 
 Write-Host "Analysis $id is running. Without a graphics card this can take several minutes."
+$failures = 0
+$status = $null
 do {
     Start-Sleep -Seconds 5
     Write-Host '.' -NoNewline
-    try { $status = Invoke-Http 'GET' "$api/$id" $null $null $headers | ConvertFrom-Json }
-    catch { Stop-WithMessage "Lost contact with the app: $($_.Exception.Message)" }
-} while (@('QUEUED', 'RUNNING') -contains $status.status)
+    try {
+        $status = Invoke-Http 'GET' "$api/$id" $null $null $headers | ConvertFrom-Json
+        $failures = 0
+    } catch {
+        # A breakpoint can hold up single requests, so give up only after several in a row.
+        $failures++
+        if ($failures -ge 10) { Stop-WithMessage "Lost contact with the app: $($_.Exception.Message)" }
+    }
+} while (-not $status -or @('QUEUED', 'RUNNING') -contains $status.status)
 Write-Host ''
 Write-Host "Status: $($status.status) $($status.failureReason)"
 

@@ -1,0 +1,6 @@
+# Added by debug-local.cmd: opens the Java debug port, on this machine only. Anyone who can reach it can run code in the app.
+services:
+  app:
+    environment:
+      JDK_JAVA_OPTIONS: -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=0.0.0.0:5005
+    ports: ["127.0.0.1:${DEBUG_PORT:-5005}:5005"]
