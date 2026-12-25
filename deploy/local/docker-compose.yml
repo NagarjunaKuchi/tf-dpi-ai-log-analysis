@@ -1,0 +1,147 @@
+# One-click local test stack, started by start-local.cmd (see README.md here). For testing on one machine only.
+# PostgreSQL + pgvector is NOT part of it: the app connects to the database described in deploy/local/.env.
+# Everything published is bound to 127.0.0.1.
+name: dpi-local
+
+services:
+  # ---- one-shot helpers, run by start.ps1 ----
+  db-check:   # exit codes are interpreted by start.ps1
+    profiles: ["tools"]
+    image: postgres:16-alpine
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment: &pg
+      PGHOST: ${PG_HOST:?}
+      PGPORT: ${PG_PORT:?}
+      PGUSER: ${PG_USER:?}
+      PGPASSWORD: ${PG_PASSWORD?}
+      PGCONNECT_TIMEOUT: "10"
+      DB: ${PG_DATABASE:?}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        q() { psql -X -v ON_ERROR_STOP=1 -v db="$$DB" -tA "$$@"; }
+        if ! out=$$(q -d "$$DB" -c 'SELECT 1' 2>&1); then
+          echo "$$out"
+          case "$$out" in *"does not exist"*) [ "$$(echo "SELECT count(*) FROM pg_database WHERE datname = :'db'" | q -d postgres 2>/dev/null)" = 0 ] && exit 3;; esac
+          exit 2
+        fi
+        q -d "$$DB" -c 'SET client_min_messages = warning' -c 'CREATE EXTENSION IF NOT EXISTS vector' >/dev/null || exit 4
+        [ "$$(q -d "$$DB" -c "SELECT to_regclass('public.flyway_schema_history') IS NULL AND EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = 'public')")" = f ] || exit 5
+
+  db-create:
+    profiles: ["tools"]
+    image: postgres:16-alpine
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment: *pg
+    entrypoint: ["sh", "-c"]
+    command: ["echo 'CREATE DATABASE :\"db\"' | psql -X -v ON_ERROR_STOP=1 -v db=\"$$DB\" -d postgres"]
+
+  models:   # downloads the models once into the "ollama" volume
+    profiles: ["tools"]
+    image: ollama/ollama:0.40.25
+    depends_on:
+      ollama: { condition: service_healthy }
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODELS: ${DPI_CHAT_MODEL:-llama3.1:8b} ${DPI_EMBEDDING_MODEL:-bge-m3}
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for m in $$MODELS; do
+          ollama show "$$m" >/dev/null 2>&1 && { echo "$$m is already downloaded"; continue; }
+          ollama pull "$$m" || exit 1
+        done
+
+  sample-logs:   # loads sample-logs.txt with fresh timestamps unless Elasticsearch already has logs from the last 2 hours
+    profiles: ["tools"]
+    image: elasticsearch:8.19.23
+    depends_on:
+      elasticsearch: { condition: service_healthy }
+    volumes: ["./sample-logs.txt:/sample-logs.txt:ro"]
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -euo pipefail
+        es=http://elasticsearch:9200
+        recent=$$(curl -sS "$$es/logstash-*/_count?q=@timestamp:%5Bnow-2h%20TO%20now%5D&filter_path=count")
+        case "$$recent" in *'"count":0}'*) ;; *'"count":'*) echo "Recent logs are already loaded"; exit 0;; *) echo "Unexpected answer: $$recent"; exit 1;; esac
+        # each line starts with "<minutes ago>|"
+        tr -d '\r' < /sample-logs.txt | while IFS='|' read -r ago doc; do
+          ts=$$(date -u -d "-$$ago minutes" +%Y-%m-%dT%H:%M:%S.000Z)
+          printf '{"index":{"_index":"logstash-%s"}}\n{"@timestamp":"%s",%s\n' "$$(date -u -d "-$$ago minutes" +%Y.%m.%d)" "$$ts" "$${doc#\{}"
+        done > /tmp/bulk
+        result=$$(curl -sS -H 'Content-Type: application/x-ndjson' --data-binary @/tmp/bulk "$$es/_bulk?refresh=true&filter_path=errors,items.*.error")
+        [ "$$result" = '{"errors":false}' ] || { echo "$$result"; exit 1; }
+        echo "Loaded $$(($$(wc -l < /tmp/bulk) / 2)) sample log records"
+
+  # ---- the stack ----
+  elasticsearch:   # throwaway node with sample logs; not started when COMPOSE_PROFILES in .env is empty
+    profiles: ["sample-logs", "tools"]
+    image: elasticsearch:8.19.23
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"   # reachable only from this compose network
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes: ["elasticsearch:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  ollama:
+    image: ollama/ollama:0.40.25
+    volumes: ["ollama:/root/.ollama"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  keycloak:   # in-memory: the realm and the test user are recreated from dpi-realm-local.json with every new container
+    image: keycloak/keycloak:26.8.2
+    command: ["start-dev", "--http-port=8080", "--hostname=http://localhost:${KEYCLOAK_PORT:-8180}", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${LOCAL_TEST_PASSWORD:?}
+      LOCAL_TEST_PASSWORD: ${LOCAL_TEST_PASSWORD:?}
+    volumes: ["./dpi-realm-local.json:/opt/keycloak/data/import/dpi-realm-local.json:ro"]
+    ports: ["127.0.0.1:${KEYCLOAK_PORT:-8180}:8080"]
+
+  app:
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile }
+    depends_on:
+      ollama: { condition: service_healthy }
+      keycloak: { condition: service_started }
+      elasticsearch: { condition: service_healthy, required: false }
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      DPI_DB_URL: jdbc:postgresql://${PG_HOST:?}:${PG_PORT:?}/${PG_DATABASE:?}
+      DPI_DB_USER: ${PG_USER:?}
+      DPI_DB_PASSWORD: ${PG_PASSWORD?}
+      DPI_JWT_ISSUER_URI: http://localhost:${KEYCLOAK_PORT:-8180}/realms/dpi
+      DPI_JWK_SET_URI: http://keycloak:8080/realms/dpi/protocol/openid-connect/certs
+      DPI_ES_URIS: ${DPI_ES_URIS:-http://elasticsearch:9200}
+      DPI_ES_INDEX_PATTERN: ${DPI_ES_INDEX_PATTERN:-logstash-*}
+      DPI_ES_USER: ${DPI_ES_USER:-}
+      DPI_ES_PASSWORD: ${DPI_ES_PASSWORD:-}
+      DPI_ES_API_KEY: ${DPI_ES_API_KEY:-}
+      DPI_OLLAMA_URL: http://ollama:11434
+      DPI_CHAT_MODEL: ${DPI_CHAT_MODEL:-llama3.1:8b}
+      DPI_EMBEDDING_MODEL: ${DPI_EMBEDDING_MODEL:-bge-m3}
+      # Generous limits because models usually run on the CPU here; ingestion runs every minute so logs show up quickly.
+      DPI_AGENT_TIMEOUT: ${DPI_AGENT_TIMEOUT:-20m}
+      DPI_EMBEDDING_TIMEOUT: 5m
+      DPI_INGESTION_INTERVAL: 1m
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+      - "127.0.0.1:${MANAGEMENT_PORT:-8081}:8081"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  elasticsearch:
+  ollama:

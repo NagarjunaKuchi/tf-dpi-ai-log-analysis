@@ -13,3 +13,6 @@ target/
 terraform.tfvars
 *.auto.tfvars
 crash.log
+
+# local test stack
+deploy/local/reports/

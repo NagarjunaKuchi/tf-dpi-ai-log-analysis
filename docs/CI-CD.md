@@ -8,6 +8,7 @@ Status: the workflow runs on GitHub Actions for every push to `main` and every p
 |---|---|---|
 | `test` | every push / PR | `mvn verify` against `pgvector/pgvector:pg16` and `elasticsearch:8.19.23` service containers (unit tests plus the `*IT` classes: full context on an empty database, end-to-end, paging); fails if any test was skipped or any `*IT` class did not run |
 | `chart` | every push / PR | `helm lint`, renders two configurations, validates against Kubernetes 1.30 schemas with kubeconform (checksum-pinned download) |
+| `local-scripts` | every push / PR | checks the one-click scripts in `deploy/local` on Windows PowerShell 5.1 with a stubbed Docker (the stack itself is not started) |
 | `image` | after `test` + `chart` | builds the image, scans it with Trivy (fails on fixable CRITICAL), and **pushes to Docker Hub only on `main` and `v*` tags** (never on pull requests) |
 
 Image tags: `latest` (main), short git SHA, and `X.Y.Z` / `X.Y` for `vX.Y.Z` tags. The push includes SBOM and provenance attestations. Single platform (linux/amd64).
