@@ -96,6 +96,22 @@ jobs:
           helm template r $chart $vals --set ingress.enabled=true --set ingress.host=dpi.example.org --set autoscaling.enabled=true --set serviceMonitor.enabled=true --set llm.ollama.deploy=true \
             | kubeconform -strict -summary -kubernetes-version 1.30.0 -ignore-missing-schemas
 
+  local-scripts:
+    name: One-click local scripts (Windows PowerShell 5.1)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Script checks
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\local\test-windows.ps1
+      - name: stop-local.cmd runs its script   # nothing has been started, so it must say so and return 1
+        shell: cmd
+        run: |
+          call stop-local.cmd > out.txt
+          if not %errorlevel%==1 exit /b 1
+          findstr /c:"has not been run yet" out.txt
+
   image:
     name: Build, scan and push image
     needs: [test, chart]

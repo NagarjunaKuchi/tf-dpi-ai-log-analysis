@@ -1,0 +1,7 @@
+# Added by start.ps1 when DPI_GPU=true in .env (NVIDIA only).
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]

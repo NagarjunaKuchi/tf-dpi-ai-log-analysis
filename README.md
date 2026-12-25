@@ -42,6 +42,10 @@ See `docs/CI-CD.md`, `docs/OPERATIONS.md`, `docs/SECURITY-ASSESSMENT.md`, `docs/
 `docs/ASSUMPTIONS.md` for design decisions and `docs/RAG-DESIGN.md` for the retrieval design.
 
 
+## Try it on one Windows machine
+
+Double-click `start-local.cmd` (needs Docker Desktop and your own PostgreSQL with pgvector). See [deploy/local/README.md](deploy/local/README.md).
+
 ## Running the tests
 
 - `mvn test` runs the unit tests; `mvn verify` also runs the `*IT` classes. Database tests are skipped without Docker or a database.
